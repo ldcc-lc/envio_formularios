@@ -1,0 +1,49 @@
+# Entornos de Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Variables locales y secretos
+.env
+.env.*
+!.env.example
+
+# Archivos del editor y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Artefactos de PySide6 Deploy / Nuitka
+build/
+dist/
+deployment/
+deployment_debug/
+*.build/
+*.dist/
+*.onefile-build/
+nuitka-crash-report.xml
+*.exe
+
+# Archivos de trabajo y resultados locales
+entrada/*
+!entrada/.gitkeep
+enviados/*
+!enviados/.gitkeep
+errores/*
+!errores/.gitkeep
+logs/*
+!logs/.gitkeep
+*.pdf
+*.log
+FORM512_SEGIP_*.xlsx
+*.restoring.xlsx
+
+# Archivos temporales y de respaldo
+*.tmp
+*.temp
+*.bak
+*~
