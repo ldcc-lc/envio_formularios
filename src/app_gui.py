@@ -1,14 +1,48 @@
 """Ventana principal y selector lateral de módulos."""
 
 import sys
+from pathlib import Path
 
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QMainWindow, QPushButton, QStackedWidget,
+    QApplication, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget,
     QVBoxLayout, QWidget,
 )
 
 from src.modules.envio_formularios.gui import MainWindow as EnvioFormulariosWindow
 from src.modules.segip.gui import SegipWindow
+
+
+def _circular_logo(size: int = 100) -> QPixmap:
+    logo_path = Path(__file__).resolve().parent.parent / "icono.jpg"
+    source = QPixmap(str(logo_path))
+    if source.isNull():
+        return QPixmap()
+
+    source = source.scaled(
+        size,
+        size,
+        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+    result = QPixmap(size, size)
+    result.fill(Qt.GlobalColor.transparent)
+
+    painter = QPainter(result)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    circle = QPainterPath()
+    circle.addEllipse(1, 1, size - 2, size - 2)
+    painter.setClipPath(circle)
+    x = (size - source.width()) // 2
+    y = (size - source.height()) // 2
+    painter.drawPixmap(x, y, source)
+    painter.setClipping(False)
+    painter.setPen(QPen(QColor("#d6e3ef"), 2))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawEllipse(1, 1, size - 2, size - 2)
+    painter.end()
+    return result
 
 
 class AplicacionWindow(QMainWindow):
@@ -32,7 +66,15 @@ class AplicacionWindow(QMainWindow):
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(190)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(12, 20, 12, 12)
+        side.setContentsMargins(12, 18, 12, 12)
+        side.setSpacing(10)
+        logo = QLabel()
+        logo.setObjectName("sidebarLogo")
+        logo.setFixedSize(104, 104)
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo.setPixmap(_circular_logo())
+        side.addWidget(logo, alignment=Qt.AlignmentFlag.AlignHCenter)
+        side.addSpacing(8)
         self.send = QPushButton("Enviar formularios")
         self.segip = QPushButton("SEGIP")
         self.buttons = (self.send, self.segip)

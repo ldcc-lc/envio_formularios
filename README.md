@@ -20,11 +20,23 @@ py -3 -m venv venv
 .\venv\Scripts\python.exe -m pip install --upgrade pip
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 .\venv\Scripts\python.exe run_gui.py
+```
 
+## Si el entorno ya está creado
 
-## Si el enviroment ya esta creado para activarlo 
-cmd.exe
+```powershell
 .\venv\Scripts\activate
 .\venv\Scripts\python.exe run_gui.py
-## Para generar el nuevo ejecutable
-python ejecutable.py
+```
+
+Al clonar el repositorio o extraer un ZIP en otra ruta, crea el entorno virtual en esa ubicación e instala `requirements.txt`; no reutilices una carpeta `venv` copiada desde otra ruta. `ejecutable.py` usa el intérprete activo para generar el ejecutable.
+
+## Para generar el ejecutable
+
+Nuitka usa Zig como compilador en Windows con Python 3.13 o posterior. Si aparece `No module named pip`, restaura pip en el Python base que se usó para crear el entorno virtual:
+
+```powershell
+py -3 -m ensurepip --upgrade
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe ejecutable.py
+```

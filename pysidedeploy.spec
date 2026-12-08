@@ -13,7 +13,7 @@ input_file = run_gui.py
 exec_directory = dist
 
 # path to the project file relative to project_dir
-project_file = 
+project_file = pyproject.toml
 
 # application icon
 icon = icono.ico
@@ -21,7 +21,7 @@ icon = icono.ico
 [python]
 
 # python packages to install
-packages = Nuitka==4.3.1
+packages = Nuitka==4.4.1
 
 # buildozer = for deploying Android application
 android_packages = buildozer==1.6.0,cython==0.29.33
@@ -104,7 +104,7 @@ macos.permissions =
 mode = onefile
 
 # specify any extra nuitka arguments
-extra_args = --quiet --noinclude-qt-translations --assume-yes-for-downloads --windows-console-mode=disable --include-data-files=plantilla/FORM512_ALTA_BAJA_RESET.XLSX=plantilla/FORM512_ALTA_BAJA_RESET.XLSX
+extra_args = --zig --quiet --noinclude-qt-translations --assume-yes-for-downloads --windows-console-mode=disable --include-data-files=plantilla/FORM512_ALTA_BAJA_RESET.XLSX=plantilla/FORM512_ALTA_BAJA_RESET.XLSX --include-data-files=icono.jpg=icono.jpg
 
 [buildozer]
 

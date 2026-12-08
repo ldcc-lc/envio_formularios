@@ -20,6 +20,7 @@ from .visual import AttachmentManager, FileDropZone, MailPreview
 
 ACTIVIDADES = ("ALTA USUARIO", "BAJA USUARIO", "RESETEO CONTRASEÑA")
 ROLES = ("Usuario de consulta App", "Usuario administrador")
+CREDENTIAL_CATEGORIES = ("Alta", "Reseteo")
 HEADERS = (
     "N°", "Tipo actividad", "Tipo", "Número CI", "Complemento", "Nombres",
     "Primer apellido", "Segundo apellido", "Fecha nacimiento", "Cargo",
@@ -81,6 +82,7 @@ class SegipWindow(QWidget):
         self.generated_path: Path | None = None
         self.pdf_queue: list[tuple[Path, str, str, str, list[Path]]] = []
         self.credential_queue: list[tuple[str, str, str, str, str, str]] = []
+        self._credential_preview_row: int | None = None
         self._loading_people = False
         self.setStyleSheet("""
             QWidget#segipPage { background:#f4f6fa; color:#172033; font-family:"Segoe UI", Arial; }
@@ -116,9 +118,10 @@ class SegipWindow(QWidget):
         split.setStretchFactor(1, 2)
         split.setSizes([790, 390])
         root.addWidget(split, 1)
-        self.tabs.currentChanged.connect(self._refresh_active_preview)
-        self.preview.resetRequested.connect(self._refresh_active_preview)
+        self.tabs.currentChanged.connect(self._on_tab_changed)
+        self.preview.resetRequested.connect(self._reset_active_preview)
         self.preview.compose.clicked.connect(self._compose_active)
+        self._last_tab_index = self.tabs.currentIndex()
         self._refresh_active_preview()
 
     def _editable_item(self, text: str, editable: bool = True) -> QTableWidgetItem:
@@ -177,9 +180,9 @@ class SegipWindow(QWidget):
         clear.clicked.connect(self._clear_people)
         generate = QPushButton("Generar formulario F-512")
         generate.clicked.connect(self._generate)
+        action_buttons.addStretch(1)
         action_buttons.addWidget(remove)
         action_buttons.addWidget(clear)
-        action_buttons.addStretch(1)
         action_buttons.addWidget(generate)
         layout.addLayout(action_buttons)
         self.people_table = QTableWidget(0, len(HEADERS))
@@ -203,8 +206,19 @@ class SegipWindow(QWidget):
         if not records and not errors:
             QMessageBox.information(self, "Sin datos", "Pega una o más filas para cargar.")
             return
+        existing_ci = {
+            item.text().strip().casefold()
+            for row in range(self.people_table.rowCount())
+            if (item := self.people_table.item(row, 3)) is not None and item.text().strip()
+        }
+        loaded = 0
+        duplicates = 0
         self._loading_people = True
         for record in records:
+            ci_key = record["ci"].strip().casefold()
+            if ci_key in existing_ci:
+                duplicates += 1
+                continue
             row = self.people_table.rowCount()
             self.people_table.insertRow(row)
             self.people_table.setItem(row, 0, self._editable_item(str(row + 1), False))
@@ -224,9 +238,13 @@ class SegipWindow(QWidget):
             )
             for column, value in enumerate(values, 3):
                 self.people_table.setItem(row, column, self._editable_item(value))
+            existing_ci.add(ci_key)
+            loaded += 1
         self._loading_people = False
         self.people_table.resizeColumnsToContents()
-        message = f"Se cargaron {len(records)} persona(s)."
+        message = f"Se cargaron {loaded} persona(s)."
+        if duplicates:
+            message += f"\nSe omitieron {duplicates} fila(s) porque su CI ya estaba cargado."
         if errors:
             message += "\n\n" + "\n".join(errors[:10])
         QMessageBox.information(self, "Carga de datos", message)
@@ -413,10 +431,15 @@ class SegipWindow(QWidget):
     def _build_credentials(self) -> None:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.addWidget(QLabel("Pega usuario | contraseña, una fila por persona; cada una tendrá su propio borrador."))
+        layout.addWidget(QLabel(
+            "Pega usuario | contraseña o usuario | categoría | contraseña. "
+            "La categoría puede ser Alta o Reseteo; si la omites, se usará Alta."
+        ))
         self.credential_text = QPlainTextEdit()
         self.credential_text.setMaximumHeight(72)
-        self.credential_text.setPlaceholderText("Usuario | Contraseña")
+        self.credential_text.setPlaceholderText(
+            "Usuario | Contraseña   o   Usuario | Alta/Reseteo | Contraseña"
+        )
         layout.addWidget(self.credential_text)
         controls = QHBoxLayout()
         load = QPushButton("Cargar filas")
@@ -432,12 +455,14 @@ class SegipWindow(QWidget):
         clear.clicked.connect(self._clear_credentials)
         controls.addWidget(load)
         controls.addWidget(clear_text)
+        controls.addStretch(1)
         controls.addWidget(remove)
         controls.addWidget(clear)
-        controls.addStretch(1)
         layout.addLayout(controls)
-        self.credential_table = QTableWidget(0, 2)
-        self.credential_table.setHorizontalHeaderLabels(("Usuario", "Contraseña temporal"))
+        self.credential_table = QTableWidget(0, 3)
+        self.credential_table.setHorizontalHeaderLabels(
+            ("Usuario", "Categoría", "Contraseña temporal")
+        )
         self.credential_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.credential_table.horizontalHeader().setStretchLastSection(True)
         self.credential_table.itemSelectionChanged.connect(self._refresh_credential_preview)
@@ -451,25 +476,56 @@ class SegipWindow(QWidget):
 
     def _load_credentials(self) -> None:
         rows, errors = parsear_credenciales(self.credential_text.toPlainText())
-        for user, password in rows:
+        existing_users = {
+            item.text().strip().casefold()
+            for row in range(self.credential_table.rowCount())
+            if (item := self.credential_table.item(row, 0)) is not None
+        }
+        loaded = 0
+        duplicates = 0
+        for user, category, password in rows:
+            user_key = user.strip().casefold()
+            if user_key in existing_users:
+                duplicates += 1
+                continue
             index = self.credential_table.rowCount()
             self.credential_table.insertRow(index)
-            self.credential_table.setItem(index, 0, self._editable_item(user))
-            self.credential_table.setItem(index, 1, self._editable_item(password))
-        message = f"Se cargaron {len(rows)} fila(s)."
+            user_item = self._editable_item(user)
+            self.credential_table.setItem(index, 0, user_item)
+            category_combo = QComboBox()
+            category_combo.addItems(CREDENTIAL_CATEGORIES)
+            category_combo.setCurrentText(category)
+            category_combo.currentTextChanged.connect(
+                lambda value, item=user_item: self._on_credential_category_changed(
+                    item.row(), value
+                )
+            )
+            self.credential_table.setCellWidget(index, 1, category_combo)
+            self.credential_table.setItem(index, 2, self._editable_item(password))
+            existing_users.add(user_key)
+            loaded += 1
+        message = f"Se cargaron {loaded} fila(s)."
+        if duplicates:
+            message += f"\nSe omitieron {duplicates} usuario(s) duplicado(s)."
         if errors:
             message += "\n\n" + "\n".join(errors[:10])
         QMessageBox.information(self, "Carga de credenciales", message)
         self._refresh_credential_preview()
 
-    def _credential_selected(self) -> tuple[str, str] | None:
+    def _credential_selected(self) -> tuple[str, str, str] | None:
         row = self.credential_table.currentRow()
         if row < 0 and self.credential_table.rowCount():
             row = 0
         if row < 0:
             return None
-        first, second = self.credential_table.item(row, 0), self.credential_table.item(row, 1)
-        return (first.text().strip() if first else "", second.text().strip() if second else "")
+        user_item = self.credential_table.item(row, 0)
+        password_item = self.credential_table.item(row, 2)
+        category = self.credential_table.cellWidget(row, 1)
+        return (
+            user_item.text().strip() if user_item else "",
+            category.currentText() if isinstance(category, QComboBox) else "Alta",
+            password_item.text().strip() if password_item else "",
+        )
 
     def _credential_table(self, user: str, password: str) -> str:
         return (
@@ -478,15 +534,94 @@ class SegipWindow(QWidget):
             f"<tr><td>{escape(user)}</td><td>{escape(password)}</td></tr></table>"
         )
 
-    def _credential_body(self, user: str, password: str) -> str:
-        return CREDENTIAL_BEFORE + self._credential_table(user, password) + CREDENTIAL_AFTER
+    def _credential_body_for_category(self, user: str, password: str, category: str) -> str:
+        action = "reseteo" if category == "Reseteo" else "alta"
+        before = CREDENTIAL_BEFORE.replace(
+            "alta o restablecimiento", action
+        )
+        return before + self._credential_table(user, password) + CREDENTIAL_AFTER
+
+    def _set_credential_body_category(self, body: str, category: str) -> str:
+        action = "reseteo" if category == "Reseteo" else "alta"
+        return re.sub(
+            r"(se procedi[oó] al )(?:alta|reseteo|restablecimiento)( de la contraseña del usuario, conforme al siguiente detalle:)",
+            lambda match: f"{match.group(1)}{action}{match.group(2)}",
+            body,
+            count=1,
+            flags=re.IGNORECASE,
+        )
 
     def _refresh_credential_preview(self, *_args) -> None:
         if not hasattr(self, "preview") or self.tabs.currentIndex() != 2:
             return
+
+        row = self.credential_table.currentRow()
+        if row < 0 and self.credential_table.rowCount():
+            row = 0
+        if row != self._credential_preview_row:
+            self._save_credential_preview()
+
+        self._credential_preview_row = row
+        item = self.credential_table.item(row, 0) if row >= 0 else None
+        state = item.data(Qt.ItemDataRole.UserRole + 1) if item else None
+        category_combo = self.credential_table.cellWidget(row, 1) if row >= 0 else None
+        category = category_combo.currentText() if isinstance(category_combo, QComboBox) else "Alta"
+        if state:
+            body = self._set_credential_body_category(state["body"], category)
+            self.preview.set_message(state["to"], state["subject"], body)
+            return
+
         selected = self._credential_selected()
-        user, password = selected if selected else ("USUARIO", "CONTRASEÑA")
-        self.preview.set_message("", "SEGIP", self._credential_body(user, password))
+        user, category, password = selected if selected else ("USUARIO", "Alta", "CONTRASEÑA")
+        self.preview.set_message(
+            "", "SEGIP", self._credential_body_for_category(user, password, category)
+        )
+
+    def _save_credential_preview(self) -> None:
+        row = self._credential_preview_row
+        if row is None or row < 0 or row >= self.credential_table.rowCount():
+            return
+        item = self.credential_table.item(row, 0)
+        if item is None or not hasattr(self, "preview"):
+            return
+        item.setData(Qt.ItemDataRole.UserRole + 1, {
+            "to": self.preview.to.text(),
+            "subject": self.preview.subject.text(),
+            "body": self.preview.body.toHtml(),
+        })
+
+    def _on_tab_changed(self, index: int) -> None:
+        if self._last_tab_index == 2:
+            self._save_credential_preview()
+            self._credential_preview_row = None
+        self._last_tab_index = index
+        self._refresh_active_preview()
+
+    def _reset_active_preview(self) -> None:
+        if self.tabs.currentIndex() == 2:
+            row = self.credential_table.currentRow()
+            if row < 0 and self.credential_table.rowCount():
+                row = 0
+            item = self.credential_table.item(row, 0) if row >= 0 else None
+            if item:
+                item.setData(Qt.ItemDataRole.UserRole + 1, None)
+            self._credential_preview_row = row
+            self._refresh_credential_preview()
+        else:
+            self._refresh_active_preview()
+
+    def _on_credential_category_changed(self, row: int, category: str) -> None:
+        if row < 0 or row >= self.credential_table.rowCount():
+            return
+        item = self.credential_table.item(row, 0)
+        state = item.data(Qt.ItemDataRole.UserRole + 1) if item else None
+        if state:
+            state["body"] = self._set_credential_body_category(state["body"], category)
+            item.setData(Qt.ItemDataRole.UserRole + 1, state)
+        if self.tabs.currentIndex() == 2 and row == self._credential_preview_row:
+            body = self._set_credential_body_category(self.preview.body.toHtml(), category)
+            self.preview.set_message(self.preview.to.text(), self.preview.subject.text(), body)
+            self._save_credential_preview()
 
     def _refresh_active_preview(self, *_args) -> None:
         if not hasattr(self, "preview"):
@@ -579,24 +714,34 @@ class SegipWindow(QWidget):
             QTimer.singleShot(1000, self._next_pdf)
 
     def _compose_credentials(self) -> None:
+        self._save_credential_preview()
         selected = {item.row() for item in self.credential_table.selectionModel().selectedRows()}
         rows = sorted(selected) if selected else list(range(self.credential_table.rowCount()))
         if not rows:
             QMessageBox.information(self, "Sin credenciales", "Carga usuario y contraseña.")
             return
-        to = self.preview.to.text().strip()
-        subject = self.preview.subject.text().strip()
-        if not subject:
-            QMessageBox.warning(self, "Completa el correo", "Indica el asunto.")
-            return
-        template = self.preview.body.toHtml()
         queue = []
         for row in rows:
-            user_item, password_item = self.credential_table.item(row, 0), self.credential_table.item(row, 1)
+            user_item = self.credential_table.item(row, 0)
+            password_item = self.credential_table.item(row, 2)
+            category_combo = self.credential_table.cellWidget(row, 1)
             user = user_item.text().strip() if user_item else ""
             password = password_item.text().strip() if password_item else ""
+            category = category_combo.currentText() if isinstance(category_combo, QComboBox) else "Alta"
             if not user or not password:
                 continue
+            state = user_item.data(Qt.ItemDataRole.UserRole + 1) if user_item else None
+            if state:
+                to = state["to"].strip()
+                subject = state["subject"].strip()
+                template = self._set_credential_body_category(state["body"], category)
+            else:
+                to = ""
+                subject = "SEGIP"
+                template = self._credential_body_for_category(user, password, category)
+            if not subject:
+                QMessageBox.warning(self, "Completa el correo", f"Indica el asunto para {user}.")
+                return
             body, matches = re.subn(
                 r"<table\b.*?</table>",
                 lambda _match: self._credential_table(user, password),
@@ -605,7 +750,7 @@ class SegipWindow(QWidget):
                 flags=re.IGNORECASE | re.DOTALL,
             )
             if not matches:
-                body = self._credential_body(user, password)
+                body = self._credential_body_for_category(user, password, category)
             body = _compact_credential_html(body)
             queue.append((to, subject, body, user, password, ""))
         if not queue:

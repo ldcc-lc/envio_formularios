@@ -62,17 +62,41 @@ def parsear_personas(texto: str) -> tuple[list[dict], list[str]]:
     return records, errors
 
 
-def parsear_credenciales(texto: str) -> tuple[list[tuple[str, str]], list[str]]:
+def parsear_credenciales(texto: str) -> tuple[list[tuple[str, str, str]], list[str]]:
     records, errors = [], []
     for number, line in enumerate(texto.splitlines(), 1):
         if not line.strip():
             continue
         delimiter = "\t" if "\t" in line and "|" not in line else "|"
-        parts = line.split(delimiter, 1)
-        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
-            errors.append(f"Línea {number}: usa usuario | contraseña.")
+        parts = line.split(delimiter, 2)
+        if len(parts) == 2:
+            user, password = (part.strip() for part in parts)
+            category = "Alta"
+        elif len(parts) == 3:
+            user, category_raw, password = (part.strip() for part in parts)
+            category_key = category_raw.casefold()
+            category = {
+                "alta": "Alta",
+                "reseteo": "Reseteo",
+                "restablecimiento": "Reseteo",
+                "reset": "Reseteo",
+            }.get(category_key, "")
+            if not category:
+                errors.append(
+                    f"Línea {number}: categoría no válida; usa Alta o Reseteo."
+                )
+                continue
         else:
-            records.append((parts[0].strip(), parts[1].strip()))
+            errors.append(
+                f"Línea {number}: usa usuario | contraseña o usuario | categoría | contraseña."
+            )
+            continue
+        if not user or not password:
+            errors.append(
+                f"Línea {number}: usa usuario | contraseña o usuario | categoría | contraseña."
+            )
+            continue
+        records.append((user, category, password))
     return records, errors
 
 

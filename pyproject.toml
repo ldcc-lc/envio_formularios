@@ -10,3 +10,22 @@ input_file = "run_gui.py"
 exec_directory = "dist"
 icon = "icono.ico"
 mode = "onefile"
+
+[tool.pyside6-project]
+files = [
+    "run_gui.py",
+    "src/__init__.py",
+    "src/main.py",
+    "src/app_gui.py",
+    "src/modules/__init__.py",
+    "src/modules/segip/__init__.py",
+    "src/modules/segip/visual.py",
+    "src/modules/segip/thunderbird.py",
+    "src/modules/segip/procesador.py",
+    "src/modules/segip/gui.py",
+    "src/modules/envio_formularios/__init__.py",
+    "src/modules/envio_formularios/thunderbird.py",
+    "src/modules/envio_formularios/procesador.py",
+    "src/modules/envio_formularios/plantillas.py",
+    "src/modules/envio_formularios/gui.py",
+]
