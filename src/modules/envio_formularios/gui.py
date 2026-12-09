@@ -140,7 +140,8 @@ class PdfTable(QTableWidget):
     def dragEnterEvent(self, event) -> None:  # noqa: N802 - Qt event name
         if event.mimeData().hasUrls():
             pdfs = [
-                url for url in event.mimeData().urls()
+                url
+                for url in event.mimeData().urls()
                 if url.isLocalFile() and url.toLocalFile().lower().endswith(".pdf")
             ]
             if pdfs:
@@ -219,12 +220,13 @@ class PdfDropZone(QFrame):
         else:
             event.ignore()
 
+
 class MainWindow(QMainWindow):
     """Ventana principal; reutiliza la lógica existente de nombres, plantillas y Thunderbird."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Envío de formularios")
+        self.setWindowTitle("Envio de Formularios")
         self.resize(1240, 790)
         self.setMinimumSize(980, 650)
         self.setStyleSheet(STYLE)
@@ -248,7 +250,7 @@ class MainWindow(QMainWindow):
 
         heading = QHBoxLayout()
         titles = QVBoxLayout()
-        title = QLabel("Envío de formularios")
+        title = QLabel("Envio de Formularios")
         title.setObjectName("title")
         subtitle = QLabel("Revisa los PDF y prepara los correos en Thunderbird")
         subtitle.setObjectName("subtitle")
@@ -318,7 +320,9 @@ class MainWindow(QMainWindow):
         detail_layout.addWidget(self.subject_input)
         detail_layout.addWidget(QLabel("Mensaje"))
         self.body_preview = QPlainTextEdit()
-        self.body_preview.setPlaceholderText("El mensaje de la plantilla aparecerá aquí.")
+        self.body_preview.setPlaceholderText(
+            "El mensaje de la plantilla aparecerá aquí."
+        )
         self.body_preview.setMaximumHeight(155)
         self.body_preview.setEnabled(False)
         detail_layout.addWidget(self.body_preview)
@@ -330,7 +334,9 @@ class MainWindow(QMainWindow):
         split.setSizes([760, 420])
 
         footer = QHBoxLayout()
-        self.status_label = QLabel("Puedes arrastrar PDF a la zona superior o seleccionar una carpeta.")
+        self.status_label = QLabel(
+            "Puedes arrastrar PDF a la zona superior o seleccionar una carpeta."
+        )
         self.status_label.setObjectName("muted")
         footer.addWidget(self.status_label, 1)
         self.prepare_button = QPushButton("Redactar Correos (Thunderbird)")
@@ -355,7 +361,8 @@ class MainWindow(QMainWindow):
         try:
             pdf_paths = sorted(
                 (
-                    path for path in Path(folder).iterdir()
+                    path
+                    for path in Path(folder).iterdir()
                     if path.is_file() and path.suffix.lower() == ".pdf"
                 ),
                 key=lambda path: path.name.casefold(),
@@ -365,10 +372,13 @@ class MainWindow(QMainWindow):
             return
 
         if not pdf_paths:
-            self.status_label.setText("La carpeta seleccionada no contiene archivos PDF.")
+            self.status_label.setText(
+                "La carpeta seleccionada no contiene archivos PDF."
+            )
             return
 
         self._add_files(pdf_paths)
+
     def _add_files(self, paths: list[Path]) -> None:
         known = {entry["path"].resolve() for entry in self.entries}
         added = 0
@@ -418,14 +428,20 @@ class MainWindow(QMainWindow):
             elif entry["document"].status() == QPdfDocument.Status.Ready:
                 self._render_previews(entry)
             else:
-                QTimer.singleShot(100, lambda item=entry: self._check_pdf_status(item, 0))
+                QTimer.singleShot(
+                    100, lambda item=entry: self._check_pdf_status(item, 0)
+                )
 
         self._refresh_counts()
         if added:
-            self.status_label.setText(f"Se agregaron {added} archivo(s). Revisa destinatarios y plantillas antes de continuar.")
+            self.status_label.setText(
+                f"Se agregaron {added} archivo(s). Revisa destinatarios y plantillas antes de continuar."
+            )
             self.table.selectRow(len(self.entries) - 1)
         elif paths:
-            self.status_label.setText("No se agregaron archivos nuevos; comprueba que sean PDF y que no estén ya en la lista.")
+            self.status_label.setText(
+                "No se agregaron archivos nuevos; comprueba que sean PDF y que no estén ya en la lista."
+            )
         self._update_actions()
 
     def _add_table_row(self, entry: dict) -> None:
@@ -441,8 +457,14 @@ class MainWindow(QMainWindow):
         file_item.setData(Qt.ItemDataRole.UserRole, str(entry["path"]))
         file_item.setToolTip(str(entry["path"]))
         self.table.setItem(row, 1, file_item)
-        self.table.setItem(row, 2, QTableWidgetItem(entry["form"].tipo if entry["form"] else "—"))
-        self.table.setItem(row, 3, QTableWidgetItem(entry["form"].destinatario if entry["form"] else "—"))
+        self.table.setItem(
+            row, 2, QTableWidgetItem(entry["form"].tipo if entry["form"] else "—")
+        )
+        self.table.setItem(
+            row,
+            3,
+            QTableWidgetItem(entry["form"].destinatario if entry["form"] else "—"),
+        )
         if entry["form"]:
             action_cell = QWidget()
             action_layout = QHBoxLayout(action_cell)
@@ -452,7 +474,9 @@ class MainWindow(QMainWindow):
             open_button = QPushButton("Ver")
             open_button.setObjectName("viewButton")
             open_button.setIcon(
-                self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogContentsView)
+                self.style().standardIcon(
+                    QStyle.StandardPixmap.SP_FileDialogContentsView
+                )
             )
             open_button.setIconSize(QSize(15, 15))
             open_button.setToolTip("Abrir este PDF")
@@ -501,7 +525,12 @@ class MainWindow(QMainWindow):
             entry["pdf_error"] = "La vista previa tardó demasiado en cargar."
             self._update_row(entry)
         else:
-            QTimer.singleShot(100, lambda item=entry, count=attempt + 1: self._check_pdf_status(item, count))
+            QTimer.singleShot(
+                100,
+                lambda item=entry, count=attempt + 1: self._check_pdf_status(
+                    item, count
+                ),
+            )
 
     def _render_previews(self, entry: dict) -> None:
         if entry["thumbnail"] is not None:
@@ -611,6 +640,7 @@ class MainWindow(QMainWindow):
         self.status_label.setText(
             f"Asunto y mensaje personalizados para {entry['path'].name}."
         )
+
     def _refresh_counts(self) -> None:
         count = len(self.entries)
         valid = sum(entry["form"] is not None for entry in self.entries)
@@ -621,6 +651,7 @@ class MainWindow(QMainWindow):
         # Con archivos, pasa a la tabla para que use el espacio disponible.
         self.list_layout.setStretch(2, 1 if count else 0)
         self.list_layout.setStretch(3, 0 if count else 1)
+
     def _update_actions(self) -> None:
         selected = bool(self.table.selectionModel().selectedRows())
         self.remove_button.setEnabled(selected and not self.pending)
@@ -632,6 +663,7 @@ class MainWindow(QMainWindow):
         editable = entry is not None and entry["form"] is not None and not self.pending
         self.subject_input.setEnabled(editable)
         self.body_preview.setEnabled(editable)
+
     def _remove_selected(self) -> None:
         rows = sorted(
             {index.row() for index in self.table.selectionModel().selectedRows()},
@@ -671,7 +703,11 @@ class MainWindow(QMainWindow):
     def _confirm_prepare(self) -> None:
         valid_entries = [entry for entry in self.entries if entry["form"] is not None]
         if not valid_entries:
-            QMessageBox.information(self, "Sin formularios válidos", "Carga al menos un PDF con nombre válido.")
+            QMessageBox.information(
+                self,
+                "Sin formularios válidos",
+                "Carga al menos un PDF con nombre válido.",
+            )
             return
 
         invalid_count = len(self.entries) - len(valid_entries)
@@ -680,7 +716,9 @@ class MainWindow(QMainWindow):
             "Revisa y envía cada correo manualmente."
         )
         if invalid_count:
-            message += f"\n\nSe omitirán {invalid_count} archivo(s) con nombre no válido."
+            message += (
+                f"\n\nSe omitirán {invalid_count} archivo(s) con nombre no válido."
+            )
         answer = QMessageBox.question(
             self,
             "Confirmar preparación",
@@ -734,7 +772,9 @@ class MainWindow(QMainWindow):
 
     def _set_busy(self, busy: bool) -> None:
         self.add_button.setEnabled(not busy)
-        self.remove_button.setEnabled(not busy and bool(self.table.selectionModel().selectedRows()))
+        self.remove_button.setEnabled(
+            not busy and bool(self.table.selectionModel().selectedRows())
+        )
         self.clear_button.setEnabled(not busy)
         self.table.setEnabled(not busy)
         self._update_actions()
@@ -748,7 +788,7 @@ class MainWindow(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("Envío de formularios")
+    app.setApplicationName("Envio de Formularios")
     window = MainWindow()
     window.show()
     return app.exec()
@@ -756,16 +796,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
-
-
-
-
-
-
-
-
-
-
-

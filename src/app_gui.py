@@ -6,8 +6,14 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 from src.modules.envio_formularios.gui import MainWindow as EnvioFormulariosWindow
@@ -48,7 +54,7 @@ def _circular_logo(size: int = 100) -> QPixmap:
 class AplicacionWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Gestor de formularios")
+        self.setWindowTitle("Gestor de formularios y correos")
         self.resize(1480, 900)
         self.setMinimumSize(1180, 700)
         self.setStyleSheet("""
@@ -76,7 +82,7 @@ class AplicacionWindow(QMainWindow):
         side.addWidget(logo, alignment=Qt.AlignmentFlag.AlignHCenter)
         side.addSpacing(8)
         self.send = QPushButton("Enviar formularios")
-        self.segip = QPushButton("SEGIP")
+        self.segip = QPushButton("Correos Accesos")
         self.buttons = (self.send, self.segip)
         for button in self.buttons:
             button.setObjectName("nav")
@@ -101,7 +107,7 @@ class AplicacionWindow(QMainWindow):
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("Gestor de formularios")
+    app.setApplicationName("Gestor de formularios y correos")
     window = AplicacionWindow()
     window.show()
     return app.exec()
@@ -109,4 +115,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

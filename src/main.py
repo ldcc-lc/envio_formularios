@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import time
 
@@ -30,18 +29,17 @@ def main():
         return
 
     if not formularios:
-        print("\n[INFO] No se encontraron formularios vÃ¡lidos.")
+        print("\n[INFO] No se encontraron formularios válidos.")
         return
 
     print(f"\n[OK] Formularios identificados: {len(formularios)}")
 
     # Mostrar resumen antes de abrir Thunderbird
     print("\n" + "-" * 65)
-    print("RESUMEN DE ENVÃOS")
+    print("RESUMEN DE ENVIADOS")
     print("-" * 65)
 
     for numero, formulario in enumerate(formularios, start=1):
-
         plantilla = obtener_plantilla(formulario.tipo)
 
         print(f"\n{numero}. ARCHIVO: {formulario.archivo.name}")
@@ -51,12 +49,14 @@ def main():
 
     print("\n" + "=" * 65)
 
-    confirmacion = input(
-        "\nÂ¿Deseas abrir todas las ventanas de Thunderbird? (S/N): "
-    ).strip().upper()
+    confirmacion = (
+        input("\n¿Deseas abrir todas las ventanas de Thunderbird? (S/N): ")
+        .strip()
+        .upper()
+    )
 
     if confirmacion != "S":
-        print("\n[INFO] OperaciÃ³n cancelada.")
+        print("\n[INFO] Operación cancelada.")
         return
 
     # Preparar todos los correos
@@ -66,21 +66,16 @@ def main():
     print("\n[INFO] Preparando ventanas de Thunderbird...")
 
     for numero, formulario in enumerate(formularios, start=1):
-
         try:
-
             plantilla = obtener_plantilla(formulario.tipo)
 
-            print(
-                f"\n[INFO] Preparando correo "
-                f"{numero} de {len(formularios)}..."
-            )
+            print(f"\n[INFO] Preparando correo {numero} de {len(formularios)}...")
 
             preparar_correo(
                 destinatario=formulario.destinatario,
                 asunto=plantilla.asunto,
                 cuerpo=plantilla.cuerpo,
-                archivo_pdf=formulario.archivo
+                archivo_pdf=formulario.archivo,
             )
 
             exitosos += 1
@@ -89,10 +84,7 @@ def main():
             time.sleep(2)
 
         except (ValueError, FileNotFoundError, OSError) as error:
-
-            print(
-                f"\n[ERROR] {formulario.archivo.name}: {error}"
-            )
+            print(f"\n[ERROR] {formulario.archivo.name}: {error}")
 
             errores += 1
 
@@ -110,4 +102,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
