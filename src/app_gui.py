@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.modules.envio_formularios.gui import MainWindow as EnvioFormulariosWindow
+from src.modules.plantillas.gui import PlantillasWindow
 from src.modules.segip.gui import SegipWindow
 
 
@@ -83,7 +84,8 @@ class AplicacionWindow(QMainWindow):
         side.addSpacing(8)
         self.send = QPushButton("Enviar formularios")
         self.segip = QPushButton("Correos Accesos")
-        self.buttons = (self.send, self.segip)
+        self.plantillas = QPushButton("Plantillas")
+        self.buttons = (self.send, self.segip, self.plantillas)
         for button in self.buttons:
             button.setObjectName("nav")
             button.setCheckable(True)
@@ -93,10 +95,12 @@ class AplicacionWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.addWidget(EnvioFormulariosWindow())
         self.pages.addWidget(SegipWindow())
+        self.pages.addWidget(PlantillasWindow())
         layout.addWidget(self.pages, 1)
         self.setCentralWidget(central)
         self.send.clicked.connect(lambda: self._show(0))
         self.segip.clicked.connect(lambda: self._show(1))
+        self.plantillas.clicked.connect(lambda: self._show(2))
         self._show(0)
 
     def _show(self, index: int) -> None:

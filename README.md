@@ -40,3 +40,7 @@ py -3 -m ensurepip --upgrade
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
 .\venv\Scripts\python.exe ejecutable.py
 ```
+
+## Módulo Plantillas
+
+El módulo Plantillas permite elegir entre nueve sistemas, ingresar los datos en una tabla y preparar un borrador HTML de Thunderbird por fila completa. El sistema seleccionado se usa como asunto, la imagen generada se inserta en el cuerpo y el destinatario queda vacío.

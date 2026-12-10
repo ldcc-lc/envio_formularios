@@ -104,7 +104,7 @@ macos.permissions =
 mode = onefile
 
 # specify any extra nuitka arguments
-extra_args = --zig --quiet --noinclude-qt-translations --assume-yes-for-downloads --windows-console-mode=disable --include-data-files=plantilla/FORM512_ALTA_BAJA_RESET.XLSX=plantilla/FORM512_ALTA_BAJA_RESET.XLSX --include-data-files=icono.jpg=icono.jpg
+extra_args = --zig --quiet --noinclude-qt-translations --assume-yes-for-downloads --windows-console-mode=disable --include-data-files=plantilla/FORM512_ALTA_BAJA_RESET.XLSX=plantilla/FORM512_ALTA_BAJA_RESET.XLSX --include-data-files=comunicados/01_codigo_telefonico.jpg=comunicados/01_codigo_telefonico.jpg --include-data-files=comunicados/02_segip.jpg=comunicados/02_segip.jpg --include-data-files=comunicados/03_sintesis.jpg=comunicados/03_sintesis.jpg --include-data-files=comunicados/04_bdp_tepresta.jpg=comunicados/04_bdp_tepresta.jpg --include-data-files=comunicados/05_recupera.jpg=comunicados/05_recupera.jpg --include-data-files=comunicados/06_conecta.jpg=comunicados/06_conecta.jpg --include-data-files=comunicados/07_kobo.jpg=comunicados/07_kobo.jpg --include-data-files=comunicados/08_crediseguro.jpg=comunicados/08_crediseguro.jpg --include-data-files=comunicados/09_taiga.jpg=comunicados/09_taiga.jpg --include-data-files=icono.jpg=icono.jpg
 
 [buildozer]
 

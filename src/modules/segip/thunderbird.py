@@ -16,17 +16,21 @@ def redactar(
     cuerpo: str,
     adjuntos: list[Path] | None = None,
     formato_html: bool = True,
+    archivo_cuerpo: Path | None = None,
 ) -> None:
     """Prepara un borrador; el usuario revisa y envía desde Thunderbird."""
     thunderbird = buscar_thunderbird()
     parts = []
     if formato_html:
         parts.append("format=html")
-    parts.extend((
-        f"to={_quoted(destinatario)}",
-        f"subject={_quoted(asunto)}",
-        f"body={_quoted(cuerpo)}",
-    ))
+    parts.extend((f"to={_quoted(destinatario)}", f"subject={_quoted(asunto)}"))
+    if archivo_cuerpo is not None:
+        archivo_cuerpo = Path(archivo_cuerpo).resolve()
+        if not archivo_cuerpo.is_file():
+            raise FileNotFoundError(f"No existe el cuerpo del correo: {archivo_cuerpo}")
+        parts.append(f"message={_quoted(str(archivo_cuerpo))}")
+    else:
+        parts.append(f"body={_quoted(cuerpo)}")
     files = [Path(path).resolve() for path in (adjuntos or [])]
     missing = [path for path in files if not path.is_file()]
     if missing:
