@@ -329,6 +329,7 @@ class SegipWindow(QWidget):
         self.people_input_table.setCurrentCell(0, 0)
 
     def _clear_people_input(self) -> None:
+        self.people_input_table.clearContents()
         self.people_input_table.setRowCount(1)
         self.people_input_table.setItem(0, 0, QTableWidgetItem())
         self.people_input_table.setCurrentCell(0, 0)
@@ -765,6 +766,7 @@ class SegipWindow(QWidget):
         self.credential_input_table.setCurrentCell(0, 0)
 
     def _clear_credential_input(self) -> None:
+        self.credential_input_table.clearContents()
         self.credential_input_table.setRowCount(1)
         self.credential_input_table.setItem(0, 0, QTableWidgetItem())
         self.credential_input_table.setCurrentCell(0, 0)
