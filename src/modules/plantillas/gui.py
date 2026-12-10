@@ -4,6 +4,7 @@ import base64
 from pathlib import Path
 import re
 import tempfile
+import unicodedata
 from uuid import uuid4
 
 from PySide6.QtCore import Qt, QTimer
@@ -39,10 +40,10 @@ SYSTEMS = (
     "CÓDIGO TELEFÓNICO",
     "SEGIP",
     "SINTESIS",
-    "BDPTePresta",
+    "BDP TE PRESTA",
     "RECUPERA",
     "CONECTA",
-    "KOBOTOOLBOX",
+    "KOBO TOOLBOX",
     "CREDISEGURO",
     "TAIGA",
 )
@@ -50,7 +51,7 @@ SYSTEM_IMAGES = {
     "CÓDIGO TELEFÓNICO": "01_codigo_telefonico.jpg",
     "SEGIP": "02_segip.jpg",
     "SINTESIS": "03_sintesis.jpg",
-    "BDPTePresta": "04_bdp_tepresta.jpg",
+    "BDP TE PRESTA": "04_bdp_tepresta.jpg",
     "RECUPERA": "05_recupera.jpg",
     "CONECTA": "06_conecta.jpg",
     "KOBOTOOLBOX": "07_kobo.jpg",
@@ -72,50 +73,186 @@ FIELD_LABELS = {
 # font size, foreground color and alignment follow each field.
 TEXT_LAYOUTS = {
     "CÓDIGO TELEFÓNICO": {
-        "nombre": ((0.035, 0.235, 0.40, 0.10), 30, "#a5ff42", Qt.AlignmentFlag.AlignLeft),
-        "codigo": ((0.475, 0.335, 0.26, 0.16), 54, "#a5ff42", Qt.AlignmentFlag.AlignCenter),
+        "nombre": (
+            (0.075, 0.235, 0.40, 0.10),
+            30,
+            "#a5ff42",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
+        "codigo": (
+            (0.485, 0.335, 0.26, 0.16),
+            54,
+            "#a5ff42",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
     },
     "SEGIP": {
-        "nombre": ((0.30, 0.125, 0.64, 0.075), 30, "#ffffff", Qt.AlignmentFlag.AlignLeft),
-        "usuario": ((0.30, 0.285, 0.64, 0.075), 30, "#ffffff", Qt.AlignmentFlag.AlignLeft),
-        "contrasena": ((0.57, 0.45, 0.36, 0.075), 26, "#a5ff42", Qt.AlignmentFlag.AlignLeft),
+        "nombre": (
+            (0.25, 0.2, 0.64, 0.075),
+            30,
+            "#ffffff",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
+        "usuario": (
+            (0.25, 0.35, 0.64, 0.075),
+            30,
+            "#a5ff42",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
+        "contrasena": (
+            (0.3, 0.50, 0.84, 0.1),
+            36,
+            "#a5ff42",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
     },
     "SINTESIS": {
-        "nombre": ((0.65, 0.26, 0.32, 0.07), 27, "#a5ff42", Qt.AlignmentFlag.AlignLeft),
-        "usuario": ((0.63, 0.435, 0.34, 0.07), 27, "#ffffff", Qt.AlignmentFlag.AlignLeft),
-        "contrasena": ((0.58, 0.60, 0.39, 0.07), 27, "#a5ff42", Qt.AlignmentFlag.AlignLeft),
+        "nombre": ((0.65, 0.26, 0.32, 0.07), 27, "#42b0ff", Qt.AlignmentFlag.AlignLeft),
+        "usuario": (
+            (0.63, 0.435, 0.34, 0.07),
+            27,
+            "#42b0ff",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
+        "contrasena": (
+            (0.58, 0.60, 0.39, 0.07),
+            30,
+            "#42b0ff",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
     },
-    "BDPTePresta": {
-        "nombre": ((0.31, 0.22, 0.56, 0.07), 31, "#7826ff", Qt.AlignmentFlag.AlignLeft),
-        "usuario": ((0.32, 0.405, 0.56, 0.07), 31, "#7826ff", Qt.AlignmentFlag.AlignLeft),
-        "contrasena": ((0.39, 0.565, 0.49, 0.07), 31, "#7826ff", Qt.AlignmentFlag.AlignLeft),
+    "BDP TE PRESTA": {
+        "nombre": ((0.33, 0.30, 0.56, 0.07), 31, "#f7f2ff", Qt.AlignmentFlag.AlignLeft),
+        "usuario": (
+            (0.33, 0.45, 0.56, 0.07),
+            31,
+            "#f7f2ff",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
+        "contrasena": (
+            (0.33, 0.65, 0.49, 0.07),
+            31,
+            "#f7f2ff",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
     },
     "RECUPERA": {
-        "nombre": ((0.27, 0.245, 0.69, 0.07), 31, "#d8ff9c", Qt.AlignmentFlag.AlignLeft),
-        "usuario": ((0.23, 0.415, 0.72, 0.07), 31, "#d8ff9c", Qt.AlignmentFlag.AlignLeft),
-        "contrasena": ((0.33, 0.565, 0.60, 0.07), 30, "#d8ff9c", Qt.AlignmentFlag.AlignLeft),
+        "nombre": (
+            (0.27, 0.275, 0.69, 0.07),
+            31,
+            "#ebeee8",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
+        "usuario": (
+            (0.23, 0.435, 0.72, 0.07),
+            31,
+            "#ebeee8",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
+        "contrasena": (
+            (0.33, 0.565, 0.60, 0.07),
+            30,
+            "#ebeee8",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
     },
     "CONECTA": {
-        "nombre": ((0.46, 0.025, 0.51, 0.105), 29, "#244d93", Qt.AlignmentFlag.AlignCenter),
-        "usuario": ((0.46, 0.265, 0.51, 0.105), 29, "#244d93", Qt.AlignmentFlag.AlignCenter),
-        "contrasena": ((0.46, 0.495, 0.51, 0.105), 29, "#244d93", Qt.AlignmentFlag.AlignCenter),
+        "nombre": (
+            (0.46, 0.025, 0.51, 0.105),
+            29,
+            "#244d93",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
+        "usuario": (
+            (0.46, 0.265, 0.51, 0.105),
+            29,
+            "#244d93",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
+        "contrasena": (
+            (0.46, 0.495, 0.51, 0.105),
+            29,
+            "#244d93",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
     },
     "KOBOTOOLBOX": {
-        "nombre": ((0.405, 0.25, 0.42, 0.105), 29, "#16476b", Qt.AlignmentFlag.AlignCenter),
-        "usuario": ((0.41, 0.445, 0.41, 0.105), 29, "#16476b", Qt.AlignmentFlag.AlignCenter),
-        "contrasena": ((0.41, 0.67, 0.41, 0.105), 29, "#16476b", Qt.AlignmentFlag.AlignCenter),
+        "nombre": (
+            (0.405, 0.25, 0.42, 0.105),
+            29,
+            "#16476b",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
+        "usuario": (
+            (0.41, 0.445, 0.41, 0.105),
+            29,
+            "#16476b",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
+        "contrasena": (
+            (0.41, 0.67, 0.41, 0.105),
+            29,
+            "#16476b",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
     },
     "CREDISEGURO": {
-        "nombre": ((0.465, 0.20, 0.49, 0.14), 30, "#21468c", Qt.AlignmentFlag.AlignCenter),
-        "usuario": ((0.50, 0.465, 0.42, 0.15), 30, "#21468c", Qt.AlignmentFlag.AlignCenter),
-        "contrasena": ((0.76, 0.64, 0.22, 0.07), 21, "#21468c", Qt.AlignmentFlag.AlignLeft),
+        "nombre": (
+            (0.465, 0.20, 0.49, 0.14),
+            30,
+            "#21468c",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
+        "usuario": (
+            (0.50, 0.465, 0.42, 0.15),
+            30,
+            "#21468c",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
+        "contrasena": (
+            (0.76, 0.64, 0.22, 0.07),
+            21,
+            "#21468c",
+            Qt.AlignmentFlag.AlignLeft,
+        ),
     },
     "TAIGA": {
-        "nombre": ((0.26, 0.19, 0.32, 0.09), 28, "#284d87", Qt.AlignmentFlag.AlignCenter),
-        "usuario": ((0.16, 0.36, 0.36, 0.09), 28, "#284d87", Qt.AlignmentFlag.AlignCenter),
-        "contrasena": ((0.27, 0.56, 0.30, 0.09), 28, "#284d87", Qt.AlignmentFlag.AlignCenter),
+        "nombre": (
+            (0.08, 0.22, 0.32, 0.09),
+            28,
+            "#3E2C55",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
+        "usuario": (
+            (0.08, 0.40, 0.36, 0.09),
+            28,
+            "#3E2C55",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
+        "contrasena": (
+            (0.08, 0.56, 0.55, 0.09),
+            28,
+            "#3E2C55",
+            Qt.AlignmentFlag.AlignCenter,
+        ),
     },
 }
+
+
+def _normalize_system_name(value: str) -> str:
+    plain = unicodedata.normalize("NFKD", value)
+    plain = "".join(
+        character for character in plain if not unicodedata.combining(character)
+    )
+    return re.sub(r"[^a-z0-9]", "", plain.casefold())
+
+
+def _config_for_system(mapping: dict, system: str):
+    normalized = _normalize_system_name(system)
+    for key, value in mapping.items():
+        if _normalize_system_name(key) == normalized:
+            return value
+    raise KeyError(f"No hay configuración para la plantilla: {system}")
 
 
 class PasteTable(QTableWidget):
@@ -213,9 +350,7 @@ class PlantillasWindow(QWidget):
         data_layout = QVBoxLayout(self.data_panel)
         data_layout.setContentsMargins(14, 14, 14, 14)
         data_layout.addWidget(
-            QLabel(
-                "Pega filas desde Excel con Ctrl+V o ingresa los datos directamente."
-            )
+            QLabel("Pega filas desde Excel o ingresa los datos directamente.")
         )
         self.table_slot = QVBoxLayout()
         data_layout.addLayout(self.table_slot, 1)
@@ -266,7 +401,7 @@ class PlantillasWindow(QWidget):
         self.system_combo.currentTextChanged.connect(self._system_changed)
 
     def _find_template_image(self, system: str) -> Path | None:
-        relative = Path("comunicados") / SYSTEM_IMAGES[system]
+        relative = Path("comunicados") / _config_for_system(SYSTEM_IMAGES, system)
         candidates = (
             Path(__file__).resolve().parents[3] / relative,
             Path(__file__).resolve().parent / relative,
@@ -288,7 +423,8 @@ class PlantillasWindow(QWidget):
             self.table.setEnabled(supported)
         self.compose_button.setEnabled(supported)
         if not supported:
-            self.status.setText(f"No se encontró la imagen de {SYSTEM_IMAGES[system]}.")
+            image_name = _config_for_system(SYSTEM_IMAGES, system)
+            self.status.setText(f"No se encontró la imagen de {image_name}.")
             self.preview.setPixmap(QPixmap())
             self.preview.setText("No se encontró la imagen de plantilla.")
         else:
@@ -385,20 +521,17 @@ class PlantillasWindow(QWidget):
         image_path = self._find_template_image(system)
         if image_path is None:
             return QImage()
-        image = QImage(str(image_path)).convertToFormat(
-            QImage.Format.Format_ARGB32
-        )
+        image = QImage(str(image_path)).convertToFormat(QImage.Format.Format_ARGB32)
         if image.isNull():
             return image
         painter = QPainter(image)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        for field, (box, size, color, alignment) in TEXT_LAYOUTS[system].items():
+        layout = _config_for_system(TEXT_LAYOUTS, system)
+        for field, (box, size, color, alignment) in layout.items():
             text = values.get(field, "")
             if text:
-                self._draw_fit(
-                    painter, text, box, size, QColor(color), alignment
-                )
+                self._draw_fit(painter, text, box, size, QColor(color), alignment)
         painter.end()
         return image
 

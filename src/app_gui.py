@@ -84,7 +84,7 @@ class AplicacionWindow(QMainWindow):
         side.addSpacing(8)
         self.send = QPushButton("Enviar formularios")
         self.segip = QPushButton("Correos Accesos")
-        self.plantillas = QPushButton("Plantillas")
+        self.plantillas = QPushButton("Comunicados - Plantillas")
         self.buttons = (self.send, self.segip, self.plantillas)
         for button in self.buttons:
             button.setObjectName("nav")
