@@ -614,10 +614,9 @@ class PlantillasWindow(QWidget):
     def _confirm_compose(self) -> None:
         if not self.table or not self._active_system:
             return
-        selected = {index.row() for index in self.table.selectionModel().selectedRows()}
-        row_numbers = (
-            sorted(selected) if selected else list(range(self.table.rowCount()))
-        )
+        # Redactar correos procesa todos los registros completos de la tabla,
+        # independientemente de la fila que esté seleccionada.
+        row_numbers = range(self.table.rowCount())
         records = []
         fields = SYSTEM_FIELDS[self._active_system]
         for row in row_numbers:
@@ -656,6 +655,7 @@ class PlantillasWindow(QWidget):
             return
         self._mail_total = len(self._mail_queue)
         self._mail_errors = 0
+        self.compose_button.setEnabled(False)
         self._open_next_draft()
 
     def _open_next_draft(self) -> None:
@@ -664,6 +664,7 @@ class PlantillasWindow(QWidget):
                 f"Proceso finalizado: {self._mail_total - self._mail_errors} borrador(es) abierto(s), "
                 f"{self._mail_errors} error(es)."
             )
+            self.compose_button.setEnabled(self._image_path is not None)
             return
         system, name, html_path = self._mail_queue.pop(0)
         try:
@@ -680,7 +681,9 @@ class PlantillasWindow(QWidget):
         else:
             self.status.setText(f"Borrador preparado para {name}.")
         if self._mail_queue:
-            QTimer.singleShot(900, self._open_next_draft)
+            QTimer.singleShot(2000, self._open_next_draft)
+        else:
+            self._open_next_draft()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - evento Qt
         super().resizeEvent(event)
