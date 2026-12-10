@@ -5,11 +5,15 @@ from html import escape
 from pathlib import Path
 import re
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence, QPixmap
+from PySide6.QtPdf import QPdfDocument
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFileDialog,
     QFrame,
+    QHeaderView,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -53,7 +57,7 @@ HEADERS = (
     "Celular referencia",
 )
 FIRMA_HTML = """<p>Estimad@,</p>
-<p>Según requerimiento del SEGIP, previamente necesitamos el formulario adjunto. Por favor, remita durante el día una copia escaneada firmada en la primera y última hoja del documento, en formato PDF.</p>
+<p>Según requerimiento del SEGIP, previamente necesitamos el formulario adjunto. Por favor, remita una copia escaneada firmada en la primera y última hoja del documento, en formato PDF.</p>
 <p>Saludos cordiales.</p>"""
 CREDENTIAL_BEFORE = """<p>Estimado(s):</p>
 <p>En atención a lo solicitado, se procedió al alta o restablecimiento de la contraseña del usuario, conforme al siguiente detalle:</p>"""
@@ -102,6 +106,64 @@ def _paragraphs(text: str) -> str:
     return "".join(
         f"<p>{escape(line) if line else '&nbsp;'}</p>" for line in text.splitlines()
     )
+
+
+class ClipboardTable(QTableWidget):
+    """Editable input table that accepts spreadsheet or pipe-delimited paste."""
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt event name
+        if event.matches(QKeySequence.StandardKey.Paste):
+            self._paste_rows()
+            return
+        super().keyPressEvent(event)
+
+    def _paste_rows(self) -> None:
+        text = QApplication.clipboard().text()
+        rows = []
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if "\t" in line:
+                values = [part.strip() for part in line.split("\t")]
+            elif "|" in line:
+                values = [part.strip() for part in line.strip("|").split("|")]
+                if all(re.fullmatch(r":?-{3,}:?", value) for value in values):
+                    continue
+            else:
+                values = [line]
+            values = values[: self.columnCount()]
+            if (
+                len(values) >= 2
+                and values[0].casefold() in {"login", "usuario"}
+                and values[1].casefold()
+                in {"nombre", "nombre completo", "contraseña", "contraseña temporal"}
+            ):
+                continue
+            values = [
+                re.sub(r"^\[([^\]]+)\]\(mailto:([^\)]+)\)$", r"\2", value, flags=re.I)
+                for value in values
+            ]
+            rows.append(values)
+        if not rows:
+            return
+
+        start_row = max(0, self.currentRow())
+        start_column = max(0, self.currentColumn())
+        if start_column and max(map(len, rows)) + start_column > self.columnCount():
+            start_column = 0
+        required_rows = start_row + len(rows)
+        while self.rowCount() < required_rows:
+            self.insertRow(self.rowCount())
+        for row_offset, values in enumerate(rows):
+            target_row = start_row + row_offset
+            for column_offset, value in enumerate(values):
+                target_column = start_column + column_offset
+                if target_column >= self.columnCount():
+                    break
+                self.setItem(target_row, target_column, QTableWidgetItem(value))
+        self.setCurrentCell(start_row, start_column)
+        self.scrollToItem(self.item(start_row, start_column))
 
 
 class SegipWindow(QWidget):
@@ -176,22 +238,41 @@ class SegipWindow(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         note = QLabel(
-            "Login | Nombre Completo | CI (Carnet) | Correo | Oficina | Cargo. "
+            "Ingresa una persona por fila y completa LOGIN, NOMBRE, CARNET, CORREO, OFICINA y CARGO."
         )
         note.setWordWrap(True)
         layout.addWidget(note)
-        self.people_text = QPlainTextEdit()
-        self.people_text.setMaximumHeight(78)
-        self.people_text.setPlaceholderText(
-            "Login | Nombre | Carnet | Correo | Oficina | Cargo"
+        self.people_input_table = ClipboardTable(1, 6)
+        self.people_input_table.setHorizontalHeaderLabels(
+            ("LOGIN", "NOMBRE", "CARNET", "CORREO", "OFICINA", "CARGO")
         )
-        layout.addWidget(self.people_text)
+        self.people_input_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.Stretch
+        )
+        self.people_input_table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectItems
+        )
+        self.people_input_table.verticalHeader().setVisible(False)
+        self.people_input_table.setEditTriggers(
+            QTableWidget.EditTrigger.DoubleClicked
+            | QTableWidget.EditTrigger.EditKeyPressed
+            | QTableWidget.EditTrigger.AnyKeyPressed
+        )
+        self.people_input_table.setMaximumHeight(170)
+        layout.addWidget(self.people_input_table)
         row_buttons = QHBoxLayout()
-        load = QPushButton("Cargar texto")
+        add_row = QPushButton("Agregar fila")
+        add_row.clicked.connect(self._add_people_input_row)
+        row_buttons.addWidget(add_row)
+        remove_row = QPushButton("Quitar fila")
+        remove_row.setObjectName("secondary")
+        remove_row.clicked.connect(self._remove_people_input_row)
+        row_buttons.addWidget(remove_row)
+        load = QPushButton("Cargar tabla")
         load.clicked.connect(self._load_people)
-        clear_text = QPushButton("Limpiar texto")
+        clear_text = QPushButton("Limpiar tabla")
         clear_text.setObjectName("secondary")
-        clear_text.clicked.connect(self.people_text.clear)
+        clear_text.clicked.connect(self._clear_people_input)
         row_buttons.addWidget(load)
         row_buttons.addWidget(clear_text)
         row_buttons.addStretch(1)
@@ -213,6 +294,7 @@ class SegipWindow(QWidget):
         layout.addLayout(action_buttons)
         self.people_table = QTableWidget(0, len(HEADERS))
         self.people_table.setHorizontalHeaderLabels(HEADERS)
+        self.people_table.verticalHeader().setVisible(False)
         self.people_table.setAlternatingRowColors(True)
         self.people_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
@@ -231,11 +313,50 @@ class SegipWindow(QWidget):
         layout.addWidget(self.request_files)
         self.tabs.addTab(page, "Solicitud F-512 SEGIP")
 
+    def _add_people_input_row(self) -> None:
+        row = self.people_input_table.rowCount()
+        self.people_input_table.insertRow(row)
+        self.people_input_table.setItem(row, 0, QTableWidgetItem())
+        self.people_input_table.setCurrentCell(row, 0)
+        self.people_input_table.scrollToItem(self.people_input_table.item(row, 0))
+
+    def _remove_people_input_row(self) -> None:
+        row = self.people_input_table.currentRow()
+        if row >= 0:
+            self.people_input_table.removeRow(row)
+        if self.people_input_table.rowCount() == 0:
+            self.people_input_table.insertRow(0)
+        self.people_input_table.setCurrentCell(0, 0)
+
+    def _clear_people_input(self) -> None:
+        self.people_input_table.setRowCount(1)
+        self.people_input_table.setItem(0, 0, QTableWidgetItem())
+        self.people_input_table.setCurrentCell(0, 0)
+        self.people_input_table.setFocus()
+        self.people_input_table.scrollToItem(
+            self.people_input_table.item(0, 0),
+            QTableWidget.ScrollHint.PositionAtTop,
+        )
+        self.people_input_table.verticalScrollBar().setValue(
+            self.people_input_table.verticalScrollBar().minimum()
+        )
+        self.people_input_table.horizontalScrollBar().setValue(
+            self.people_input_table.horizontalScrollBar().minimum()
+        )
+
     def _load_people(self) -> None:
-        records, errors = parsear_personas(self.people_text.toPlainText())
+        lines = []
+        for row in range(self.people_input_table.rowCount()):
+            values = []
+            for column in range(6):
+                item = self.people_input_table.item(row, column)
+                values.append(item.text().strip() if item else "")
+            if any(values):
+                lines.append(" | ".join(values))
+        records, errors = parsear_personas("\n".join(lines))
         if not records and not errors:
             QMessageBox.information(
-                self, "Sin datos", "Pega una o más filas para cargar."
+                self, "Sin datos", "Completa al menos una fila de la tabla."
             )
             return
         existing_ci = {
@@ -424,16 +545,28 @@ class SegipWindow(QWidget):
         controls.addWidget(clear)
         controls.addStretch(1)
         layout.addLayout(controls)
-        self.pdf_table = QTableWidget(0, 3)
+        self.pdf_table = QTableWidget(0, 5)
         self.pdf_table.setHorizontalHeaderLabels(
-            ("Archivo PDF", "Destinatario", "Estado")
+            ("Vista", "Archivo PDF", "Destinatario", "Estado", "Acción")
         )
+        self.pdf_table.setColumnWidth(0, 78)
+        self.pdf_table.setColumnWidth(2, 210)
+        self.pdf_table.setColumnWidth(3, 105)
+        self.pdf_table.setColumnWidth(4, 82)
+        self.pdf_table.verticalHeader().setVisible(False)
+        self.pdf_table.verticalHeader().setDefaultSectionSize(78)
         self.pdf_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.pdf_table.setEditTriggers(
             QTableWidget.EditTrigger.DoubleClicked
             | QTableWidget.EditTrigger.EditKeyPressed
         )
-        self.pdf_table.horizontalHeader().setStretchLastSection(True)
+        header = self.pdf_table.horizontalHeader()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
         self.pdf_table.itemSelectionChanged.connect(self._refresh_signature_preview)
         self.pdf_table.itemChanged.connect(self._refresh_signature_preview)
         layout.addWidget(self.pdf_table, 1)
@@ -451,9 +584,9 @@ class SegipWindow(QWidget):
 
     def _add_pdfs(self, paths: list[str | Path]) -> None:
         existing = {
-            Path(self.pdf_table.item(row, 0).data(Qt.ItemDataRole.UserRole)).resolve()
+            Path(self.pdf_table.item(row, 1).data(Qt.ItemDataRole.UserRole)).resolve()
             for row in range(self.pdf_table.rowCount())
-            if self.pdf_table.item(row, 0)
+            if self.pdf_table.item(row, 1)
         }
         for raw in paths:
             path = Path(raw)
@@ -465,18 +598,59 @@ class SegipWindow(QWidget):
                 continue
             row = self.pdf_table.rowCount()
             self.pdf_table.insertRow(row)
+            self.pdf_table.setRowHeight(row, 78)
+            thumbnail = QLabel("PDF")
+            thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            thumbnail.setStyleSheet(
+                "background:#edf2f7; color:#62748a; border-radius:4px;"
+            )
+            document = QPdfDocument(self)
+            if (
+                document.load(str(path)) == QPdfDocument.Error.None_
+                and document.pageCount() > 0
+            ):
+                image = document.render(0, QSize(52, 68))
+                if not image.isNull():
+                    thumbnail.setText("")
+                    thumbnail.setPixmap(
+                        QPixmap.fromImage(image).scaled(
+                            QSize(52, 68),
+                            Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation,
+                        )
+                    )
+            document.close()
+            document.deleteLater()
+            self.pdf_table.setCellWidget(row, 0, thumbnail)
             file_item = self._editable_item(path.name, False)
             file_item.setData(Qt.ItemDataRole.UserRole, str(path.resolve()))
+            file_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             try:
                 email = procesar_nombre_pdf(path).destinatario
                 status = "Listo"
             except ValueError:
                 email, status = "", "Completa el correo"
-            self.pdf_table.setItem(row, 0, file_item)
-            self.pdf_table.setItem(row, 1, self._editable_item(email))
-            self.pdf_table.setItem(row, 2, self._editable_item(status, False))
+            self.pdf_table.setItem(row, 1, file_item)
+            email_item = self._editable_item(email)
+            email_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            status_item = self._editable_item(status, False)
+            status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.pdf_table.setItem(row, 2, email_item)
+            self.pdf_table.setItem(row, 3, status_item)
+            open_button = QPushButton("Ver")
+            open_button.setObjectName("secondary")
+            open_button.setFixedSize(58, 30)
+            open_button.clicked.connect(
+                lambda checked=False, file_path=path.resolve(): (
+                    QDesktopServices.openUrl(QUrl.fromLocalFile(str(file_path)))
+                )
+            )
+            action_cell = QWidget()
+            action_layout = QHBoxLayout(action_cell)
+            action_layout.setContentsMargins(0, 0, 0, 0)
+            action_layout.addWidget(open_button, alignment=Qt.AlignmentFlag.AlignCenter)
+            self.pdf_table.setCellWidget(row, 4, action_cell)
             existing.add(path.resolve())
-        self.pdf_table.resizeColumnsToContents()
         self._refresh_signature_preview()
 
     def _signature_selected(self) -> tuple[Path, str] | None:
@@ -485,7 +659,7 @@ class SegipWindow(QWidget):
             row = 0
         if row < 0:
             return None
-        file_item, email_item = self.pdf_table.item(row, 0), self.pdf_table.item(row, 1)
+        file_item, email_item = self.pdf_table.item(row, 1), self.pdf_table.item(row, 2)
         if not file_item:
             return None
         path = Path(file_item.data(Qt.ItemDataRole.UserRole))
@@ -503,23 +677,46 @@ class SegipWindow(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.addWidget(
-            QLabel(
-                "Usuario | Categoría | Contraseña "
-                "La categoría puede ser Alta o Reseteo; si la omites, se usará Alta."
-            )
+            QLabel("Ingresa una fila por usuario con su contraseña temporal.")
         )
-        self.credential_text = QPlainTextEdit()
-        self.credential_text.setMaximumHeight(72)
-        self.credential_text.setPlaceholderText(
-            "Usuario | Categoría (Alta/Reseteo) | Contraseña "
+        self.credential_input_table = ClipboardTable(1, 2)
+        self.credential_input_table.setHorizontalHeaderLabels(
+            ("Usuario", "Contraseña temporal")
         )
-        layout.addWidget(self.credential_text)
-        controls = QHBoxLayout()
-        load = QPushButton("Cargar texto")
+        self.credential_input_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.Stretch
+        )
+        self.credential_input_table.verticalHeader().setVisible(False)
+        self.credential_input_table.setSelectionBehavior(
+            QTableWidget.SelectionBehavior.SelectItems
+        )
+        self.credential_input_table.setEditTriggers(
+            QTableWidget.EditTrigger.DoubleClicked
+            | QTableWidget.EditTrigger.EditKeyPressed
+            | QTableWidget.EditTrigger.AnyKeyPressed
+        )
+        self.credential_input_table.setMaximumHeight(150)
+        layout.addWidget(self.credential_input_table)
+        input_controls = QHBoxLayout()
+        add_input = QPushButton("Agregar fila")
+        add_input.clicked.connect(self._add_credential_input_row)
+        input_controls.addWidget(add_input)
+        remove_input = QPushButton("Quitar fila")
+        remove_input.setObjectName("secondary")
+        remove_input.clicked.connect(self._remove_credential_input_row)
+        input_controls.addWidget(remove_input)
+        load = QPushButton("Cargar tabla")
         load.clicked.connect(self._load_credentials)
-        clear_text = QPushButton("Limpiar texto")
-        clear_text.setObjectName("secondary")
-        clear_text.clicked.connect(self.credential_text.clear)
+        input_controls.addWidget(load)
+        clear_input = QPushButton("Limpiar tabla")
+        clear_input.setObjectName("secondary")
+        clear_input.clicked.connect(self._clear_credential_input)
+        input_controls.addWidget(clear_input)
+        input_controls.addStretch(1)
+        layout.addLayout(input_controls)
+
+        table_controls = QHBoxLayout()
+        table_controls.addStretch(1)
         remove = QPushButton("Quitar fila seleccionada")
         remove.setObjectName("secondary")
         remove.clicked.connect(
@@ -528,20 +725,21 @@ class SegipWindow(QWidget):
         clear = QPushButton("Vaciar filas")
         clear.setObjectName("secondary")
         clear.clicked.connect(self._clear_credentials)
-        controls.addWidget(load)
-        controls.addWidget(clear_text)
-        controls.addStretch(1)
-        controls.addWidget(remove)
-        controls.addWidget(clear)
-        layout.addLayout(controls)
+        table_controls.addWidget(remove)
+        table_controls.addWidget(clear)
+        layout.addLayout(table_controls)
+
         self.credential_table = QTableWidget(0, 3)
         self.credential_table.setHorizontalHeaderLabels(
-            ("Usuario", "Categoría", "Contraseña temporal")
+            ("Categoría", "Usuario", "Contraseña temporal")
         )
+        self.credential_table.verticalHeader().setVisible(False)
         self.credential_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows
         )
-        self.credential_table.horizontalHeader().setStretchLastSection(True)
+        self.credential_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.Stretch
+        )
         self.credential_table.itemSelectionChanged.connect(
             self._refresh_credential_preview
         )
@@ -549,16 +747,57 @@ class SegipWindow(QWidget):
         layout.addWidget(self.credential_table, 1)
         self.tabs.addTab(page, "Enviar Contraseñas")
 
+    def _add_credential_input_row(self) -> None:
+        row = self.credential_input_table.rowCount()
+        self.credential_input_table.insertRow(row)
+        self.credential_input_table.setItem(row, 0, QTableWidgetItem())
+        self.credential_input_table.setCurrentCell(row, 0)
+        self.credential_input_table.scrollToItem(
+            self.credential_input_table.item(row, 0)
+        )
+
+    def _remove_credential_input_row(self) -> None:
+        row = self.credential_input_table.currentRow()
+        if row >= 0:
+            self.credential_input_table.removeRow(row)
+        if self.credential_input_table.rowCount() == 0:
+            self.credential_input_table.insertRow(0)
+        self.credential_input_table.setCurrentCell(0, 0)
+
+    def _clear_credential_input(self) -> None:
+        self.credential_input_table.setRowCount(1)
+        self.credential_input_table.setItem(0, 0, QTableWidgetItem())
+        self.credential_input_table.setCurrentCell(0, 0)
+        self.credential_input_table.setFocus()
+        self.credential_input_table.scrollToItem(
+            self.credential_input_table.item(0, 0),
+            QTableWidget.ScrollHint.PositionAtTop,
+        )
+        self.credential_input_table.verticalScrollBar().setValue(
+            self.credential_input_table.verticalScrollBar().minimum()
+        )
+        self.credential_input_table.horizontalScrollBar().setValue(
+            self.credential_input_table.horizontalScrollBar().minimum()
+        )
+
     def _clear_credentials(self) -> None:
         self.credential_table.setRowCount(0)
         self._refresh_credential_preview()
 
     def _load_credentials(self) -> None:
-        rows, errors = parsear_credenciales(self.credential_text.toPlainText())
+        lines = []
+        for row in range(self.credential_input_table.rowCount()):
+            user_item = self.credential_input_table.item(row, 0)
+            password_item = self.credential_input_table.item(row, 1)
+            user = user_item.text().strip() if user_item else ""
+            password = password_item.text().strip() if password_item else ""
+            if user or password:
+                lines.append(f"{user} | {password}")
+        rows, errors = parsear_credenciales("\n".join(lines))
         existing_users = {
             item.text().strip().casefold()
             for row in range(self.credential_table.rowCount())
-            if (item := self.credential_table.item(row, 0)) is not None
+            if (item := self.credential_table.item(row, 1)) is not None
         }
         loaded = 0
         duplicates = 0
@@ -570,17 +809,23 @@ class SegipWindow(QWidget):
             index = self.credential_table.rowCount()
             self.credential_table.insertRow(index)
             user_item = self._editable_item(user)
-            self.credential_table.setItem(index, 0, user_item)
+            user_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.credential_table.setItem(index, 1, user_item)
             category_combo = QComboBox()
             category_combo.addItems(CREDENTIAL_CATEGORIES)
             category_combo.setCurrentText(category)
+            category_combo.setEditable(True)
+            category_combo.lineEdit().setReadOnly(True)
+            category_combo.lineEdit().setAlignment(Qt.AlignmentFlag.AlignCenter)
             category_combo.currentTextChanged.connect(
                 lambda value, item=user_item: self._on_credential_category_changed(
                     item.row(), value
                 )
             )
-            self.credential_table.setCellWidget(index, 1, category_combo)
-            self.credential_table.setItem(index, 2, self._editable_item(password))
+            self.credential_table.setCellWidget(index, 0, category_combo)
+            password_item = self._editable_item(password)
+            password_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.credential_table.setItem(index, 2, password_item)
             existing_users.add(user_key)
             loaded += 1
         message = f"Se cargaron {loaded} fila(s)."
@@ -597,9 +842,9 @@ class SegipWindow(QWidget):
             row = 0
         if row < 0:
             return None
-        user_item = self.credential_table.item(row, 0)
+        user_item = self.credential_table.item(row, 1)
         password_item = self.credential_table.item(row, 2)
-        category = self.credential_table.cellWidget(row, 1)
+        category = self.credential_table.cellWidget(row, 0)
         return (
             user_item.text().strip() if user_item else "",
             category.currentText() if isinstance(category, QComboBox) else "Alta",
@@ -641,9 +886,9 @@ class SegipWindow(QWidget):
             self._save_credential_preview()
 
         self._credential_preview_row = row
-        item = self.credential_table.item(row, 0) if row >= 0 else None
+        item = self.credential_table.item(row, 1) if row >= 0 else None
         state = item.data(Qt.ItemDataRole.UserRole + 1) if item else None
-        category_combo = self.credential_table.cellWidget(row, 1) if row >= 0 else None
+        category_combo = self.credential_table.cellWidget(row, 0) if row >= 0 else None
         category = (
             category_combo.currentText()
             if isinstance(category_combo, QComboBox)
@@ -666,7 +911,7 @@ class SegipWindow(QWidget):
         row = self._credential_preview_row
         if row is None or row < 0 or row >= self.credential_table.rowCount():
             return
-        item = self.credential_table.item(row, 0)
+        item = self.credential_table.item(row, 1)
         if item is None or not hasattr(self, "preview"):
             return
         item.setData(
@@ -690,7 +935,7 @@ class SegipWindow(QWidget):
             row = self.credential_table.currentRow()
             if row < 0 and self.credential_table.rowCount():
                 row = 0
-            item = self.credential_table.item(row, 0) if row >= 0 else None
+            item = self.credential_table.item(row, 1) if row >= 0 else None
             if item:
                 item.setData(Qt.ItemDataRole.UserRole + 1, None)
             self._credential_preview_row = row
@@ -701,7 +946,7 @@ class SegipWindow(QWidget):
     def _on_credential_category_changed(self, row: int, category: str) -> None:
         if row < 0 or row >= self.credential_table.rowCount():
             return
-        item = self.credential_table.item(row, 0)
+        item = self.credential_table.item(row, 1)
         state = item.data(Qt.ItemDataRole.UserRole + 1) if item else None
         if state:
             state["body"] = self._set_credential_body_category(state["body"], category)
@@ -790,8 +1035,8 @@ class SegipWindow(QWidget):
         queue = []
         for row in rows:
             file_item, email_item = (
-                self.pdf_table.item(row, 0),
                 self.pdf_table.item(row, 1),
+                self.pdf_table.item(row, 2),
             )
             if not file_item:
                 continue
@@ -842,9 +1087,9 @@ class SegipWindow(QWidget):
             return
         queue = []
         for row in rows:
-            user_item = self.credential_table.item(row, 0)
+            user_item = self.credential_table.item(row, 1)
             password_item = self.credential_table.item(row, 2)
-            category_combo = self.credential_table.cellWidget(row, 1)
+            category_combo = self.credential_table.cellWidget(row, 0)
             user = user_item.text().strip() if user_item else ""
             password = password_item.text().strip() if password_item else ""
             category = (

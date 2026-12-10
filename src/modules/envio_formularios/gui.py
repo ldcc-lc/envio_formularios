@@ -123,7 +123,7 @@ class PdfTable(QTableWidget):
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.setAlternatingRowColors(True)
-        self.setShowGrid(False)
+        self.setShowGrid(True)
         self.verticalHeader().setVisible(False)
         self.verticalHeader().setDefaultSectionSize(92)
         header = self.horizontalHeader()
@@ -304,15 +304,6 @@ class MainWindow(QMainWindow):
         detail_layout = QVBoxLayout(detail_card)
         detail_layout.setContentsMargins(16, 14, 16, 14)
         detail_layout.setSpacing(8)
-        self.preview_title = QLabel("Vista previa del PDF")
-        self.preview_title.setStyleSheet("font-size: 12pt; font-weight: 700;")
-        detail_layout.addWidget(self.preview_title)
-        self.page_preview = QLabel("Selecciona un archivo para ver su primera página")
-        self.page_preview.setObjectName("pagePreview")
-        self.page_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.page_preview.setMinimumSize(220, 240)
-        self.page_preview.setMaximumHeight(410)
-        detail_layout.addWidget(self.page_preview, 1)
         detail_layout.addWidget(QLabel("Asunto del correo"))
         self.subject_input = QLineEdit()
         self.subject_input.setPlaceholderText("Asunto del correo")
@@ -323,9 +314,8 @@ class MainWindow(QMainWindow):
         self.body_preview.setPlaceholderText(
             "El mensaje de la plantilla aparecerá aquí."
         )
-        self.body_preview.setMaximumHeight(155)
         self.body_preview.setEnabled(False)
-        detail_layout.addWidget(self.body_preview)
+        detail_layout.addWidget(self.body_preview, 1)
         self.subject_input.textChanged.connect(self._edit_selected_message)
         self.body_preview.textChanged.connect(self._edit_selected_message)
         split.addWidget(detail_card)
@@ -339,6 +329,11 @@ class MainWindow(QMainWindow):
         )
         self.status_label.setObjectName("muted")
         footer.addWidget(self.status_label, 1)
+        self.reset_suggestion_button = QPushButton("Restablecer sugerencia")
+        self.reset_suggestion_button.setObjectName("secondary")
+        self.reset_suggestion_button.setEnabled(False)
+        self.reset_suggestion_button.clicked.connect(self._reset_selected_suggestion)
+        footer.addWidget(self.reset_suggestion_button)
         self.prepare_button = QPushButton("Redactar Correos (Thunderbird)")
         self.prepare_button.setEnabled(False)
         self.prepare_button.clicked.connect(self._confirm_prepare)
@@ -456,15 +451,16 @@ class MainWindow(QMainWindow):
         file_item = QTableWidgetItem(entry["path"].name)
         file_item.setData(Qt.ItemDataRole.UserRole, str(entry["path"]))
         file_item.setToolTip(str(entry["path"]))
+        file_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         self.table.setItem(row, 1, file_item)
-        self.table.setItem(
-            row, 2, QTableWidgetItem(entry["form"].tipo if entry["form"] else "—")
+        type_item = QTableWidgetItem(entry["form"].tipo if entry["form"] else "—")
+        type_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.table.setItem(row, 2, type_item)
+        recipient_item = QTableWidgetItem(
+            entry["form"].destinatario if entry["form"] else "—"
         )
-        self.table.setItem(
-            row,
-            3,
-            QTableWidgetItem(entry["form"].destinatario if entry["form"] else "—"),
-        )
+        recipient_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.table.setItem(row, 3, recipient_item)
         if entry["form"]:
             action_cell = QWidget()
             action_layout = QHBoxLayout(action_cell)
@@ -490,6 +486,7 @@ class MainWindow(QMainWindow):
         else:
             status_item = QTableWidgetItem("Nombre no válido")
             status_item.setToolTip(entry["validation_error"])
+            status_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table.setItem(row, 4, status_item)
         self._refresh_thumbnail(entry)
 
@@ -585,24 +582,6 @@ class MainWindow(QMainWindow):
         self._update_actions()
 
     def _show_entry(self, entry: dict) -> None:
-        self.preview_title.setText(entry["path"].name)
-        pixmap = entry["large_preview"]
-        if pixmap:
-            self.page_preview.setText("")
-            self.page_preview.setPixmap(
-                pixmap.scaled(
-                    self.page_preview.size(),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
-        elif entry["pdf_error"]:
-            self.page_preview.setPixmap(QPixmap())
-            self.page_preview.setText(entry["pdf_error"])
-        else:
-            self.page_preview.setPixmap(QPixmap())
-            self.page_preview.setText("Cargando vista previa…")
-
         # Cambiar de selección carga los valores de ese PDF sin disparar el guardado de edición.
         self.subject_input.blockSignals(True)
         self.body_preview.blockSignals(True)
@@ -617,9 +596,6 @@ class MainWindow(QMainWindow):
         self.body_preview.setEnabled(editable)
 
     def _show_placeholder(self) -> None:
-        self.preview_title.setText("Vista previa del PDF")
-        self.page_preview.setPixmap(QPixmap())
-        self.page_preview.setText("Selecciona un archivo para ver su primera página")
         self.subject_input.blockSignals(True)
         self.body_preview.blockSignals(True)
         self.subject_input.clear()
@@ -639,6 +615,20 @@ class MainWindow(QMainWindow):
         self._update_row(entry)
         self.status_label.setText(
             f"Asunto y mensaje personalizados para {entry['path'].name}."
+        )
+
+    def _reset_selected_suggestion(self) -> None:
+        entry = self._selected_entry()
+        if not entry or not entry["form"] or self.pending:
+            return
+        template = obtener_plantilla(entry["form"].tipo)
+        entry["subject"] = template.asunto
+        entry["body"] = template.cuerpo
+        entry["edited"] = False
+        self._show_entry(entry)
+        self._update_row(entry)
+        self.status_label.setText(
+            f"Se restableció la sugerencia para {entry['path'].name}."
         )
 
     def _refresh_counts(self) -> None:
@@ -661,6 +651,7 @@ class MainWindow(QMainWindow):
         )
         entry = self._selected_entry()
         editable = entry is not None and entry["form"] is not None and not self.pending
+        self.reset_suggestion_button.setEnabled(editable)
         self.subject_input.setEnabled(editable)
         self.body_preview.setEnabled(editable)
 
@@ -779,11 +770,6 @@ class MainWindow(QMainWindow):
         self.table.setEnabled(not busy)
         self._update_actions()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt event name
-        super().resizeEvent(event)
-        entry = self._selected_entry()
-        if entry and entry["large_preview"]:
-            self._show_entry(entry)
 
 
 def main() -> int:
