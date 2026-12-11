@@ -618,16 +618,15 @@ class PlantillasWindow(QWidget):
         # independientemente de la fila que esté seleccionada.
         row_numbers = range(self.table.rowCount())
         records = []
-        fields = SYSTEM_FIELDS[self._active_system]
         for row in row_numbers:
             values = self._row_values(row)
-            if values and all(values.get(field) for field in fields):
+            if values and any(values.values()):
                 records.append(values)
         if not records:
             QMessageBox.information(
                 self,
                 "Sin datos",
-                "Completa todos los campos en al menos una fila de la tabla.",
+                "Completa al menos un campo en alguna fila de la tabla.",
             )
             return
         if (
